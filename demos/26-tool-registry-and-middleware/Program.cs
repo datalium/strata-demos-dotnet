@@ -135,7 +135,7 @@ var run = await graph.RunAsync(
     "ticket-T-1001",
     new Ticket("T-1001"),
     new InMemoryCheckpointStore(),
-    new RunOptions { Metadata = { ["tenant"] = "acme", ["ticket"] = "T-1001" }, Observer = channel });
+    new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme", ["ticket"] = "T-1001" }, Observer = channel });
 var events = await Drain(channel);
 Check(run is GraphExecutionResult<Ticket>.Completed, $"expected the run to complete, got {run}");
 
@@ -221,7 +221,7 @@ run = await agent.RunAsync(
     "ticket-T-1002",
     new Ticket("T-1002"),
     new InMemoryCheckpointStore(),
-    new RunOptions { Metadata = { ["tenant"] = "acme" }, Observer = channel });
+    new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme" }, Observer = channel });
 events = await Drain(channel);
 Check(run is GraphExecutionResult<Ticket>.Completed, $"expected the run to complete, got {run}");
 

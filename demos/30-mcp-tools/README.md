@@ -8,7 +8,7 @@ to one and makes its tools ordinary Strata tools: they sit in a `ToolRegistry`
 next to `[StrataTool]` tools, go through the same middleware, and a graph node
 calls them the way it calls any other tool.
 
-**Needs Strata `1.0.0-rc.1`.** `Datalium.Strata.Mcp` is new in that release.
+**Needs Strata `1.0.0`.** `Datalium.Strata.Mcp` is new in that release.
 
 **The server is this program.** Started with `--mcp-server`, the demo is a
 small MCP server, `warehouse` (`WarehouseServer.cs`), written by hand with no

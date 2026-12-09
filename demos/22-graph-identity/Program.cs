@@ -15,9 +15,8 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 
 // bin/ is gitignored, so the database can live next to the binary. Deleted first so every run
 // starts from an empty file.
@@ -36,7 +35,7 @@ var v2 = ReturnsV2().Compile(new CompilationOptions { GraphId = "returns", Graph
 // --- Step 1: version 1 is live. Two returns wait for a manager. ---
 
 Step("Step 1: version 1 is deployed; two returns wait for approval");
-using (var store = Open())
+using (var store = await Open())
 {
     foreach (var (id, amount) in new[] { ("R-1", 120m), ("R-2", 75m) })
     {
@@ -49,7 +48,7 @@ using (var store = Open())
 // --- Step 2: version 2 ships, with no migration. It runs new returns and refuses old ones. ---
 
 Step("Step 2: version 2 is deployed, with no migration");
-using (var store = Open())
+using (var store = await Open())
 {
     var fresh = await v2.RunAsync("R-3", ReturnV2.New("R-3", 40m), store);
     Check(fresh is GraphExecutionResult<ReturnV2>.Interrupted, "R-3 should wait at Approve");
@@ -74,7 +73,7 @@ using (var store = Open())
 // --- Step 3: another graph, even with the same node names and state, is refused. ---
 
 Step("Step 3: a different graph can't take a returns thread");
-using (var store = Open())
+using (var store = await Open())
 {
     var before = Rows();
 
@@ -98,7 +97,7 @@ using (var store = Open())
 // --- Step 4: which threads still need version 1? Drain them with version 1. ---
 
 Step("Step 4: the query port lists each version's waiting threads");
-using (var store = Open())
+using (var store = await Open())
 {
     var v1Waiting = await Waiting(store, "1");
     var v2Waiting = await Waiting(store, "2");
@@ -145,7 +144,7 @@ var v2Migrating = ReturnsV2().Compile(new CompilationOptions
         };
     },
 });
-using (var store = Open())
+using (var store = await Open())
 {
     Console.WriteLine($"  v2.Owns(R-2) without the migration: {v2.Owns(store.Load("R-2")!)}; with it: {v2Migrating.Owns(store.Load("R-2")!)}");
     Check(v2Migrating.Owns(store.Load("R-2")!), "a graph with a migration should own other versions of its id");
@@ -205,12 +204,9 @@ static StateGraph<ReturnV2> ReturnsV2() =>
 
 // --- Helpers ---
 
-EfCoreCheckpointStore Open() =>
-    new(new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-        .UseSqlite($"Data Source={dbPath}")
-        .Options));
+Task<SqliteCheckpointStore> Open() => SqliteCheckpointStore.OpenAsync(dbPath);
 
-static async Task<List<string>> Waiting(EfCoreCheckpointStore store, string version)
+static async Task<List<string>> Waiting(SqliteCheckpointStore store, string version)
 {
     var page = await store.ListThreadsAsync(new ThreadQuery
     {

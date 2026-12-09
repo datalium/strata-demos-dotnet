@@ -29,11 +29,13 @@ one trivial state type.
   --path graphs`, checks every `*.json` under the folder, reports each file
   (`OK` / `FAILED`) with its errors, and exits **1**. Then a table asserting that
   for every graph the CLI and `.Compile()` return the *same* diagnostics
-- **Scenario 2 — a trap the export avoids.** A compiled graph's `Topology` holds
-  only the edges the *executor* routes over. It has no edge into `ManualReview`,
-  so the CLI would call it an orphan of a graph `.Compile()` accepted.
-  `ToDefinition()` (on the builder or the compiled graph) adds the fallback as a
-  guarded `on_failure` edge, so both agree
+- **Scenario 2 — a trap the export avoids.** The edges the *executor* routes
+  over don't include a recovery policy's fallback. With them alone there is no
+  edge into `ManualReview`, so the CLI would call it an orphan of a graph
+  `.Compile()` accepted. `ToDefinition()` (on the builder or the compiled graph)
+  adds the fallback as a guarded `on_failure` edge, so both agree. In 0.9 a
+  compiled graph's public `Topology` held just the routing edges; 1.0 made it
+  internal, and `ToTopology()` has every edge
 - **Scenario 3 — an interrupt boundary in the file** (`design/48-Boundaries-In-Definitions.md`).
   `payout-approval` marks `Approve` with `.AddInterruptBoundary("Approve",
   onReject: "Refuse")`. The export writes `"interrupt": { "timeout_ms": null }`
@@ -84,11 +86,11 @@ one trivial state type.
 Your repo needs one small program (a test, a tool) that builds its graphs and
 writes `graph.ToDefinition()` as JSON — this demo's `Repo.ExportAll` is that
 program. Then, with the `strata` binary on the runner (it is a Rust binary
-even for .NET projects; download it from the [GitHub Release](https://github.com/datalium/strata/releases/tag/v0.9.0)):
+even for .NET projects; download it from the [GitHub Release](https://github.com/datalium/strata/releases/tag/v1.0.0)):
 
 ```yaml
 - run: |
-    curl -fsSL -o strata https://github.com/datalium/strata/releases/download/v0.9.0/strata-linux-x64
+    curl -fsSL -o strata https://github.com/datalium/strata/releases/download/v1.0.0/strata-linux-x64
     chmod +x strata && sudo mv strata /usr/local/bin/strata
 - run: dotnet run --project tools/ExportGraphs -- graphs/   # writes graphs/*.json via ToDefinition()
 - run: strata graph validate --path graphs                  # non-zero exit fails the job
@@ -102,8 +104,9 @@ dotnet run --project demos/14-graph-ci-gate/14-graph-ci-gate.csproj -- --out ./g
 ```
 
 The `strata` CLI is a **Rust** binary, not a NuGet package. Download the one
-for your platform from the [`v0.9.0` release](https://github.com/datalium/strata/releases/tag/v0.9.0)
-(`strata-linux-x64`, `strata-macos-x64` or `strata-windows-x64.exe`; check it
+for your platform from the [`v1.0.0` release](https://github.com/datalium/strata/releases/tag/v1.0.0)
+(`strata-linux-x64`, `strata-linux-arm64`, `strata-macos-x64`, `strata-macos-arm64`
+or `strata-windows-x64.exe`; check it
 against `SHA256SUMS.txt`) and either put it on your `PATH` as `strata`
 (`strata.exe` on Windows; `chmod +x` it on Linux and macOS) or set
 `STRATA_BIN=/path/to/strata`. No Rust toolchain is needed. The demo prints
@@ -115,7 +118,7 @@ demo found, so its path is yours; paths print with `/` on Linux and macOS; the
 last line of scenario 5 quotes the operating system's own error text; blank lines inside the indented CLI output are dropped):
 
 ```
-Using strata CLI: C:\tools\strata.exe (strata 0.9.0)
+Using strata CLI: C:\tools\strata.exe (strata 1.0.0)
 
 == 1. A broken pull request: seven graphs exported, one CLI call ==
 
@@ -144,11 +147,11 @@ The CLI runs the same check as .Compile() -- same diagnostics, every graph:
   import-job        STRATA_ERR_MISSING_ENTRY      STRATA_ERR_MISSING_ENTRY
   payout-approval   ok                            ok
 
-== 2. Why export with ToDefinition(), not the compiled Topology ==
+== 2. Why export with ToDefinition(), not the routing edges alone ==
 
 order-pipeline's ManualReview node is reachable only through Charge's
-fallback. A compiled graph's Topology holds just the edges the executor
-routes over, so it has no edge into ManualReview:
+fallback. The edges the executor routes over don't include the fallback,
+so they have no edge into ManualReview:
 
   FAILED  trap\routing-edges-only.json  (1 structural error(s))
     [STRATA_ERR_ORPHAN] ManualReview: Node 'ManualReview' is isolated and unreachable from the entry point 'Validate'.

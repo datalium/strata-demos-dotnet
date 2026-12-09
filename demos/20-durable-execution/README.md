@@ -161,5 +161,5 @@ so you can look at `checkpoints.sqlite`, `payments.log` and `visits.log`.
 - `Program.cs`: the whole demo. With no arguments it is the parent; with
   `worker <dir>` it is the child the parent starts and kills
 - `20-durable-execution.csproj`: references `Datalium.Strata` and
-  `Datalium.Strata.Storage` (for `EfCoreCheckpointStore`, the SQLite store) from NuGet, and
+  `Datalium.Strata.Storage` (for `SqliteCheckpointStore`, the SQLite store) from NuGet, and
   `Microsoft.Extensions.TimeProvider.Testing` for `FakeTimeProvider`

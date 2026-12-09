@@ -10,7 +10,7 @@
 
   <ItemGroup>
     <!-- Datalium.Strata ships the [StrataTool] source generator as an analyzer, so QuoteTools gets its generated
-         dispatch code with no other reference. Datalium.Strata.Mcp is the MCP client (new in 1.0.0-rc.1). -->
+         dispatch code with no other reference. Datalium.Strata.Mcp is the MCP client (new in 1.0.0). -->
     <PackageReference Include="Datalium.Strata" />
     <PackageReference Include="Datalium.Strata.Storage" />
     <PackageReference Include="Datalium.Strata.Mcp" />

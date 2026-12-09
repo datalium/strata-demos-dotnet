@@ -25,11 +25,13 @@ and the only thing they share is the database file.
 > refused from either side, and the `strata` CLI reads the file whichever
 > runtime wrote it. On 2026-10-29 the .NET half was run again against the
 > published `0.9.0-preview.1` packages (.NET freezing, .NET resuming, the
-> second resume refused), and the release `strata` binary read the file.
+> second resume refused), and the release `strata` binary read the file. On
+> 2026-12-09 the .NET half was run against the `1.0.0` packages (.NET
+> freezing, .NET resuming), and a `1.0.0` `strata` binary read the file.
 
 ## What it demonstrates
 
-- A checkpoint written by `EfCoreCheckpointStore` (.NET) is read and resumed by
+- A checkpoint written by `SqliteCheckpointStore` (.NET) is read and resumed by
   `SqliteCheckpointStore` (Rust), and one written by Rust is resumed by .NET —
   through a real file, across process boundaries, no shared code
 - Each node stamps the state with the runtime that ran it, so the completed
@@ -59,7 +61,7 @@ three mutually incompatible things:
 | Writer | Table | Shape |
 |---|---|---|
 | Rust `SqliteCheckpointStore` | `checkpoints(thread_id, checkpoint_json)` | one row per thread, snake_case JSON |
-| .NET `EfCoreCheckpointStore` | `Checkpoints(ThreadId, CheckpointJson)` | one row per thread, **PascalCase JSON, numeric `Status`** — not readable by `serde` |
+| .NET `EfCoreCheckpointStore` (now `SqliteCheckpointStore`) | `Checkpoints(ThreadId, CheckpointJson)` | one row per thread, **PascalCase JSON, numeric `Status`** — not readable by `serde` |
 | `strata` CLI | `checkpoints(thread_id, sequence, status, …)` | append-only log, one column per field |
 
 SQLite table names are case-insensitive, so the Rust store and the CLI even
@@ -68,7 +70,7 @@ CLI's append-only log (plus a `schema_version` column): `Save` appends the next
 `sequence`, `Load` returns the latest. Each language's tests compare the created
 table and a raw row against shared fixtures in [`schema/fixtures/checkpoint-log/`](https://github.com/datalium/strata/tree/main/schema/fixtures/checkpoint-log) in `datalium/strata`.
 
-`EfCoreCheckpointStore` also no longer uses `EnsureCreated()`, which skips table
+The .NET store (then `EfCoreCheckpointStore`) also stopped using `EnsureCreated()`, which skips table
 creation whenever the database already has *any* table and would emit its own
 DDL. It runs the shared `CREATE TABLE IF NOT EXISTS` instead, a no-op against a
 file the Rust runtime already initialised.
@@ -114,7 +116,7 @@ Both runtimes default to the same file
 needed. `freeze` deletes and recreates it; both modes take an optional path as
 a second argument.
 
-**.NET freezes, .NET resumes** (verified with Strata 0.9)
+**.NET freezes, .NET resumes** (verified with Strata 1.0)
 
 ```bash
 # from strata-demos-dotnet
@@ -141,7 +143,7 @@ dotnet run --project demos/09-cross-language-interop/09-cross-language-interop.c
 ```
 
 **Inspect the file with the `strata` CLI** (the binary from the
-[`v0.9.0` release](https://github.com/datalium/strata/releases/tag/v0.9.0); verified with 0.9)
+[`v1.0.0` release](https://github.com/datalium/strata/releases/tag/v1.0.0); verified with 1.0)
 
 ```bash
 strata thread list --storage <path-printed-by-freeze>
