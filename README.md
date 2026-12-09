@@ -1,6 +1,6 @@
 # Datalium Strata Demos - .NET
 
-.NET demo suite for Datalium Strata — runnable agentic AI examples from minimal to real-world, built from the published `Datalium.Strata` **0.9** packages (`0.9.0`) on [nuget.org](https://www.nuget.org/packages/Datalium.Strata). Strata's code and design docs live in [`datalium/strata`](https://github.com/datalium/strata); its docs site is [stratamesh.dev](https://stratamesh.dev).
+.NET demo suite for Datalium Strata — runnable agentic AI examples from minimal to real-world, built from the published `Datalium.Strata` **0.9** packages (`0.9.0`) on [nuget.org](https://www.nuget.org/packages/Datalium.Strata). Strata's code and design docs live in [`datalium/strata`](https://github.com/datalium/strata); its docs site is [strata.datalium.dev](https://strata.datalium.dev).
 
 ## Prerequisites
 
