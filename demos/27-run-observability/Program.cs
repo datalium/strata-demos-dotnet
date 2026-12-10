@@ -36,12 +36,12 @@ var orderGraph = OrderGraph(seenBySend);
 var store = new InMemoryCheckpointStore();
 
 var first = await orderGraph.RunAsync(
-    "order-1001", Order.New(5), store, new RunOptions { Metadata = { ["tenant"] = "acme", ["ticket"] = "T-1001" } });
+    "order-1001", Order.New(5), store, new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme", ["ticket"] = "T-1001" } });
 Check(first is GraphExecutionResult<Order>.Interrupted, $"expected the run to stop at Work/Approve, got {first}");
 Console.WriteLine("  Run with tenant=acme, ticket=T-1001: interrupted at Work/Approve.");
 
 var resumed = await orderGraph.ResumeAsync(
-    "order-1001", HumanSignal.Approve("reviewer-7"), store, new RunOptions { Metadata = { ["ticket"] = "T-1002" } });
+    "order-1001", HumanSignal.Approve("reviewer-7"), store, new RunOptions { Metadata = new Dictionary<string, string> { ["ticket"] = "T-1002" } });
 Check(resumed is GraphExecutionResult<Order>.Completed, $"expected the resume to complete, got {resumed}");
 Console.WriteLine("  Resumed with ticket=T-1002 only: completed.");
 Console.WriteLine($"  Work/Send saw NodeContext.Metadata = {Show(seenBySend.Single())}");
@@ -77,7 +77,7 @@ foreach (var reserved in new[] { "error", "attempts", "strata.trace_id" })
 {
     try
     {
-        await orderGraph.RunAsync("order-1002", Order.New(1), store, new RunOptions { Metadata = { [reserved] = "x" } });
+        await orderGraph.RunAsync("order-1002", Order.New(1), store, new RunOptions { Metadata = new Dictionary<string, string> { [reserved] = "x" } });
         Check(false, $"expected the reserved key '{reserved}' to be refused");
     }
     catch (ArgumentException refused)
@@ -98,7 +98,7 @@ store = new InMemoryCheckpointStore();
 
 var runChannel = new RunEventChannel();
 var run = await reviewGraph.RunAsync(
-    "order-2001", Order.New(40), store, new RunOptions { Metadata = { ["tenant"] = "acme" }, Observer = runChannel });
+    "order-2001", Order.New(40), store, new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme" }, Observer = runChannel });
 var runEvents = await Drain(runChannel);
 
 // A caller can supply the run id (a job id, a request id); otherwise the engine generates a UUID v7.
@@ -195,7 +195,7 @@ using var meters = new MetricCollector();
 store = new InMemoryCheckpointStore();
 var telemetryGraph = ReviewGraph(handlerSource);
 await telemetryGraph.RunAsync(
-    "order-4001", Order.New(40), store, new RunOptions { Metadata = { ["tenant"] = "acme" }, RunId = "run-4001" });
+    "order-4001", Order.New(40), store, new RunOptions { Metadata = new Dictionary<string, string> { ["tenant"] = "acme" }, RunId = "run-4001" });
 await telemetryGraph.ResumeAsync("order-4001", HumanSignal.Approve("reviewer-7"), store, new RunOptions { RunId = "resume-4001" });
 
 var runTrace = spans.Trace("order-4001", "strata.run");

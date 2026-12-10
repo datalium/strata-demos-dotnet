@@ -5,7 +5,7 @@
        not from a source checkout. Change StrataVersion to move every demo to another Strata release. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <StrataVersion>0.9.0</StrataVersion>
+    <StrataVersion>1.0.0</StrataVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,6 +14,8 @@
     <PackageVersion Include="Datalium.Strata.Storage" Version="$(StrataVersion)" />
     <PackageVersion Include="Datalium.Strata.AI" Version="$(StrataVersion)" />
     <PackageVersion Include="Datalium.Strata.Hosting" Version="$(StrataVersion)" />
+    <!-- The MCP client (demo 30), new in 1.0.0. -->
+    <PackageVersion Include="Datalium.Strata.Mcp" Version="$(StrataVersion)" />
   </ItemGroup>
 
   <ItemGroup>

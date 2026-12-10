@@ -36,11 +36,9 @@ using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Memory;
 using Datalium.Strata.Storage;
-using Datalium.Strata.Storage.Memory;
 using Datalium.Strata.Storage.Postgres;
 using Datalium.Strata.Storage.Redis;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
+using Datalium.Strata.Storage.Sqlite;
 
 const string runtime = "dotnet";
 // The thread/session, and Redis key prefix, the cross-runtime freeze/resume modes share with the Rust twin.
@@ -96,10 +94,7 @@ static CompiledGraph<WireTransferState> WireTransferGraph() =>
 
 // The override is keyed by the *JSON* name (approved_by), not the C# property name: it is merged into
 // the frozen state's JSON before that is rehydrated into WireTransferState (see demo 09).
-static HumanSignal Approval() => new(
-    IsApproved: true,
-    ReviewerToken: "token-xyz",
-    FieldOverrides: new Dictionary<string, string> { ["approved_by"] = "compliance_officer_07" });
+static HumanSignal Approval() => HumanSignal.Approve("token-xyz").WithOverride("approved_by", "compliance_officer_07");
 
 static ChatMessage Message(MessageRole role, string text) => new(role, text.AsMemory(), DateTimeOffset.UtcNow);
 
@@ -356,8 +351,7 @@ static async Task MatrixAsync(string[] requested)
         {
             if (backend.Kind == BackendKind.Sqlite)
             {
-                // Microsoft.Data.Sqlite pools connections, which keeps the file open after a store is disposed.
-                SqliteConnection.ClearAllPools();
+                // A SQLite store opened on a path keeps one unpooled connection, so disposing it released the file.
                 File.Delete(backend.Location);
             }
         }
@@ -400,7 +394,6 @@ static async Task MatrixAsync(string[] requested)
         {
             if (backend.Kind == BackendKind.Sqlite)
             {
-                SqliteConnection.ClearAllPools();
                 File.Delete(backend.Location);
             }
         }
@@ -624,7 +617,7 @@ sealed record Backend(BackendKind Kind, string Location, string Prefix)
     // A fresh pair of stores with their own connections -- what a newly started process would have.
     // `deltas` turns on delta checkpoints for the checkpoint store (not the in-memory one, which has none).
     //
-    // The Postgres stores' constructors don't touch the network; OpenAsync creates or migrates their tables
+    // The Postgres stores' constructors don't touch the network; ConnectAsync creates or migrates their tables
     // first, so an unreachable or too-new database fails here, at startup, not at the first save. Both
     // Postgres and Redis stores retry a transient failure inside every call (design/34).
     public async Task<Stores> OpenAsync(DeltaOptions? deltas = null)
@@ -637,17 +630,15 @@ sealed record Backend(BackendKind Kind, string Location, string Prefix)
                     return new Stores(new InMemoryCheckpointStore(), new InMemoryHistoryStore());
                 case BackendKind.Sqlite:
                     {
-                        var checkpoints = new EfCoreCheckpointStore(
-                            new CheckpointDbContext(SqliteOptions<CheckpointDbContext>()),
-                            options: new SqliteStoreOptions { Deltas = deltas });
-                        var history = new EfCoreHistoryStore(new HistoryDbContext(SqliteOptions<HistoryDbContext>()));
+                        var checkpoints = await SqliteCheckpointStore.OpenAsync(Location, new SqliteStoreOptions { Deltas = deltas });
+                        var history = await SqliteHistoryStore.OpenAsync(Location);
                         return new Stores(checkpoints, history, checkpoints, history);
                     }
 
                 case BackendKind.Postgres:
                     {
-                        var checkpoints = await PostgresCheckpointStore.OpenAsync(Location, new PostgresStoreOptions { Deltas = deltas });
-                        var history = await PostgresHistoryStore.OpenAsync(Location);
+                        var checkpoints = await PostgresCheckpointStore.ConnectAsync(Location, new PostgresStoreOptions { Deltas = deltas });
+                        var history = await PostgresHistoryStore.ConnectAsync(Location);
                         return new Stores(checkpoints, history, checkpoints, history);
                     }
 
@@ -685,10 +676,6 @@ sealed record Backend(BackendKind Kind, string Location, string Prefix)
         var colon = userinfo.IndexOf(':');
         return colon < 0 ? url : $"{url[..(schemeEnd + 3)]}{userinfo[..colon]}:***@{url[(at + 1)..]}";
     }
-
-    private DbContextOptions<TContext> SqliteOptions<TContext>()
-        where TContext : DbContext =>
-        new DbContextOptionsBuilder<TContext>().UseSqlite($"Data Source={Location}").Options;
 }
 
 // Field names are snake_case on the wire, and the Rust twin's struct uses the same names (see demo 09

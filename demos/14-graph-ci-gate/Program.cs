@@ -15,9 +15,10 @@
 //      checks the folder in one call. It reports every file, names each error, and exits non-zero.
 //      The demo also asserts that for every graph the CLI and .Compile() return the *same*
 //      diagnostics.
-//   2. A trap the export avoids -- a compiled graph's Topology holds only the edges the executor
-//      routes over, so a node reachable only through a recovery policy's fallback looks like an
-//      orphan. ToDefinition() adds the fallback route, so the CLI agrees with .Compile().
+//   2. A trap the export avoids -- the edges the executor routes over don't include a recovery
+//      policy's fallback, so with them alone a node reachable only through the fallback looks like
+//      an orphan. ToDefinition() adds the fallback route, so the CLI agrees with .Compile(). (In 0.9 a
+//      compiled graph's Topology property held just those edges; 1.0 made it internal.)
 //   3. An interrupt boundary in the file -- payout-approval's Approve node is a boundary with a
 //      reject route. The export marks it (`"interrupt"`, schema_version 1.6.0, design/48) and
 //      `strata graph view` says so.
@@ -76,15 +77,18 @@ foreach (var (name, build) in Repo.Graphs)
 }
 
 // 2. A trap the export avoids ---------------------------------------------------------------------
-Console.WriteLine("\n== 2. Why export with ToDefinition(), not the compiled Topology ==\n");
+Console.WriteLine("\n== 2. Why export with ToDefinition(), not the routing edges alone ==\n");
 Console.WriteLine("order-pipeline's ManualReview node is reachable only through Charge's");
-Console.WriteLine("fallback. A compiled graph's Topology holds just the edges the executor");
-Console.WriteLine("routes over, so it has no edge into ManualReview:\n");
+Console.WriteLine("fallback. The edges the executor routes over don't include the fallback,");
+Console.WriteLine("so they have no edge into ManualReview:\n");
 var compiled = Repo.OrderPipeline(true).Compile();
 var trap = Path.Combine(root, "trap");
 Directory.CreateDirectory(trap);
-File.WriteAllText(Path.Combine(trap, "routing-edges-only.json"), Repo.ToJson(compiled.Topology.ToDefinition()));
-File.WriteAllText(Path.Combine(trap, "to-definition.json"), Repo.ToJson(compiled.ToDefinition()));
+var exported = compiled.ToDefinition();
+// The routing edges alone: the export without its guarded on_failure edge.
+var routingEdgesOnly = exported with { Edges = [.. exported.Edges.Where(edge => edge.Condition != "on_failure")] };
+File.WriteAllText(Path.Combine(trap, "routing-edges-only.json"), Repo.ToJson(routingEdgesOnly));
+File.WriteAllText(Path.Combine(trap, "to-definition.json"), Repo.ToJson(exported));
 var trapReport = Gate.Run(root, "trap");
 Console.Write(Indent(trapReport.Human));
 Check(trapReport.CodesFor("routing-edges-only").SequenceEqual(["STRATA_ERR_ORPHAN"]), "routing edges alone should look orphaned");
@@ -354,7 +358,7 @@ internal sealed record GateReport(int Code, string Human, string Stderr, JsonNod
 
 internal static class Gate
 {
-    private const string ReleaseUrl = "https://github.com/datalium/strata/releases/tag/v0.9.0";
+    private const string ReleaseUrl = "https://github.com/datalium/strata/releases/tag/v1.0.0";
 
     private static string? cli;
 

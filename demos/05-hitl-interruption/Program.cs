@@ -5,15 +5,15 @@
 // freezes for a human before anything irreversible happens, and the human's answer decides where it
 // goes next.
 //
-// The core proof is still "Flush": the checkpoints go to a real SQLite file (EfCoreCheckpointStore).
+// The core proof is still "Flush": the checkpoints go to a real SQLite file (SqliteCheckpointStore).
 // Store instance #1 runs two transfers to their boundary and is disposed. Store instance #2, which
 // shares nothing with #1 but the file, stands in for the process after a restart: it finds the
 // waiting transfers with the query port and answers them.
 //
-// What the answer carries, in 0.9:
+// What the answer carries, in 1.0:
 //   - Typed overrides. HumanSignal.Approve(reviewer).WithOverride("Amount", 4150.25m) writes a JSON
-//     number, so it fits a decimal field. The old string-only FieldOverrides would write "4150.25",
-//     which doesn't fit, and the engine refuses it before touching the checkpoint.
+//     number, so it fits a decimal field. A string, WithOverride("Amount", "4150.25"), writes
+//     "4150.25", which doesn't fit, and the engine refuses it before touching the checkpoint.
 //   - A recorded decision. The resume records who answered as a HumanDecision, and the nodes after
 //     the boundary read it from NodeContext.Decision. The audit trail comes from the engine, not from
 //     a field the reviewer has to fill in.
@@ -22,8 +22,7 @@
 
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
-using Datalium.Strata.Storage.Memory;
-using Microsoft.EntityFrameworkCore;
+using Datalium.Strata.Storage.Sqlite;
 
 // bin/<config>/<tfm>/ is already gitignored, so the file needs no entry of its own. Deleted up front
 // so a run never resumes a checkpoint left over from the previous one.
@@ -67,7 +66,7 @@ var graph = new StateGraph<WireTransferState>()
 // --- Step 1: run two transfers to the boundary, using store instance #1. ---
 
 Console.WriteLine("=== Step 1: two transfers run to the interrupt boundary (store instance #1) ===");
-using (var store = OpenFileBackedStore(dbPath))
+using (var store = await SqliteCheckpointStore.OpenAsync(dbPath))
 {
     foreach (var (threadId, transfer) in new[]
     {
@@ -91,7 +90,7 @@ Check(bank.Sent.Count == 0, "nothing may be sent before a human answers");
 Console.WriteLine();
 Console.WriteLine("=== Step 2: after the restart, store instance #2 lists the transfers waiting for a human ===");
 Console.WriteLine($"  SQLite file: {dbPath}");
-using var restarted = OpenFileBackedStore(dbPath);
+using var restarted = await SqliteCheckpointStore.OpenAsync(dbPath);
 var waiting = await ListWaitingAsync(restarted);
 foreach (var thread in waiting)
 {
@@ -106,7 +105,7 @@ Check(
 
 Console.WriteLine();
 Console.WriteLine("=== Step 3: a string override for a decimal field is refused before the checkpoint is touched ===");
-var stringly = new HumanSignal(true, "jdoe@acme.io", new Dictionary<string, string> { ["Amount"] = "4150.25" });
+var stringly = HumanSignal.Approve("jdoe@acme.io").WithOverride("Amount", "4150.25");
 var refusal = await graph.ResumeAsync(AcmeThread, stringly, restarted);
 if (refusal is not GraphExecutionResult<WireTransferState>.Failed refused)
 {
@@ -169,14 +168,6 @@ static async Task<IReadOnlyList<ThreadSummary>> ListWaitingAsync(ICheckpointQuer
     var page = await store.ListThreadsAsync(new ThreadQuery { States = new HashSet<CheckpointThreadState> { CheckpointThreadState.Interrupted } });
     // Newest first is the store's order; both were saved in the same second, so sort for stable output.
     return [.. page.Threads.OrderBy(thread => thread.ThreadId, StringComparer.Ordinal)];
-}
-
-static EfCoreCheckpointStore OpenFileBackedStore(string dbPath)
-{
-    var options = new DbContextOptionsBuilder<CheckpointDbContext>()
-        .UseSqlite($"Data Source={dbPath}")
-        .Options;
-    return new EfCoreCheckpointStore(new CheckpointDbContext(options));
 }
 
 static WireTransferState Completed(GraphExecutionResult<WireTransferState> result) =>

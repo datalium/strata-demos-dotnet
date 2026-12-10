@@ -177,7 +177,7 @@ async Task<Incident> Handle(string tenant, Incident incident)
     var result = await desk.RunAsync(incident.Id, incident, new InMemoryCheckpointStore(), new RunOptions
     {
         Observer = channel,
-        Metadata = new() { ["tenant"] = tenant },
+        Metadata = new Dictionary<string, string> { ["tenant"] = tenant },
     });
     var handled = result is GraphExecutionResult<Incident>.Completed completed
         ? completed.State

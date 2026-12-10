@@ -300,7 +300,7 @@ Check(
 Console.WriteLine("  The decision belongs to BillingAgent's level. The desk's own nodes don't see it.");
 
 // A frozen checkpoint is resumed once.
-var again = await desk.ResumeAsync("ticket-6", new HumanSignal(IsApproved: true, ReviewerToken: "x"), store);
+var again = await desk.ResumeAsync("ticket-6", HumanSignal.Approve("x"), store);
 if (again is not GraphExecutionResult<Ticket>.Failed refused)
 {
     throw new InvalidOperationException($"expected Failed, got: {again}");

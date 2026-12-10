@@ -246,12 +246,8 @@ sealed class Lab
             Priority = priority,
             TimeProvider = Clock,
             Observer = _observer,
+            Metadata = tenant is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["tenant"] = tenant },
         };
-        if (tenant is not null)
-        {
-            options.Metadata["tenant"] = tenant;
-        }
-
         var run = _graph.RunAsync(id, new Job(id, Done: false), _store, options);
         _runs[id] = run;
         return run;

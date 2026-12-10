@@ -34,7 +34,7 @@ var fakes = new Fakes();
 var graph = PaymentRun.Build(fakes);
 var result = await graph.RunAsync("inv-1001", Invoice.New("inv-1001", "Globex GmbH", 1250.00m, "USD"), store, new RunOptions
 {
-    Metadata = { ["tenant"] = "acme-eu" },
+    Metadata = new Dictionary<string, string> { ["tenant"] = "acme-eu" },
     RunId = "payrun-2026-10-24",
     Services = fakes.Services,
     TimeProvider = fakes.Clock,
@@ -190,7 +190,7 @@ Console.WriteLine("=== Done: async handlers saw their context, timeouts became r
 
 static RunOptions Options(Fakes fakes, DateTimeOffset? deadline = null) => new()
 {
-    Metadata = { ["tenant"] = "acme-eu" },
+    Metadata = new Dictionary<string, string> { ["tenant"] = "acme-eu" },
     Services = fakes.Services,
     TimeProvider = fakes.Clock,
     Deadline = deadline,
