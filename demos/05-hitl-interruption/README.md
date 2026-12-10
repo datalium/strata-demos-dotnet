@@ -13,8 +13,8 @@ after a restart.
 ## What it demonstrates
 
 - **Freeze/Flush/Evict.** `RunAsync(...)` runs `PrepareWireTransfer`, saves
-  the frozen state through `EfCoreCheckpointStore` (`Datalium.Strata.Storage`'s SQLite /
-  EF Core adapter, opened on a file, not `CreateInMemory()`) and returns
+  the frozen state through `SqliteCheckpointStore` (`Datalium.Strata.Storage`'s SQLite
+  store, opened on a file with `OpenAsync(path)`, not `CreateInMemory()`) and returns
   `GraphExecutionResult<TState>.Interrupted`. Nothing keeps running while the
   transfer waits
 - **The checkpoint survives a restart.** Store instance #1 is disposed before
@@ -26,8 +26,9 @@ after a restart.
   at `PrepareWireTransfer`
 - **Typed overrides.** `HumanSignal.Approve("jdoe@acme.io").WithOverride("Amount", 4150.25m)`
   writes a JSON number into the frozen state, so it fits the `decimal`
-  field. The 0.3-era `FieldOverrides` map writes every value as a JSON
-  string. Step 3 shows what that does to a number: the resume is refused
+  field. A string, `WithOverride("Amount", "4150.25")`, writes a JSON
+  string (as the obsolete `FieldOverrides` map did for every value). Step 3
+  shows what that does to a number: the resume is refused
   before the checkpoint is stamped, nothing runs, and the thread can still
   be answered
 - **The recorded decision.** The resume that answers the boundary records the

@@ -42,7 +42,7 @@ committed state, the fallback node, or the persisted checkpoint.
 - **A fatal error skips retries and waits.** Scenario 3 makes one gateway
   call, schedules no retry, persists a `CheckpointStatus.Failed` checkpoint
   and returns `GraphExecutionResult.NodeFailed` (a refinement of `Failed`)
-- **A durable `Failed` checkpoint.** `EfCoreCheckpointStore` writes it to a
+- **A durable `Failed` checkpoint.** `SqliteCheckpointStore` writes it to a
   real SQLite file and a second, independent store instance reads it back:
   the last committed state (after `ValidateOrder`), the failed node as both
   `SuspendedNode` and `NextNode`, and `error` / `error_kind` / `attempts` in

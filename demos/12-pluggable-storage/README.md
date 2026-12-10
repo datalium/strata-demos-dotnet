@@ -23,7 +23,8 @@ This is the .NET half. The Rust twin is
 > Rust to .NET, through Postgres and through Redis, and a second resume is
 > refused from either side. On 2026-10-29 the .NET half was run again against
 > the published `0.9.0-preview.1` packages: the matrix, and a .NET freeze and
-> resume through Postgres and through Redis.
+> resume through Postgres and through Redis. On 2026-12-09 the same was run
+> against the `1.0.0` packages.
 
 ## What it demonstrates
 
@@ -44,9 +45,11 @@ This is the .NET half. The Rust twin is
   it with a per-session `pg_advisory_xact_lock` taken before choosing the next
   `sequence`; Redis needs nothing (`RPUSH` is atomic). SQLite's adapters assume a
   single writer, and the demo says so instead of trying
-- **Opening a server store, the 0.9 way.** The Postgres stores' constructors don't
-  touch the network; `PostgresCheckpointStore.OpenAsync(url)` /
-  `PostgresHistoryStore.OpenAsync(url)` create or migrate the tables first, so an
+- **Opening a store, the 1.0 way.** A file's store opens, a server's store
+  connects. `SqliteCheckpointStore.OpenAsync(path)` / `SqliteHistoryStore.OpenAsync(path)`
+  open the SQLite file. The Postgres stores' constructors don't
+  touch the network; `PostgresCheckpointStore.ConnectAsync(url)` /
+  `PostgresHistoryStore.ConnectAsync(url)` create or migrate the tables first, so an
   unreachable database (or one a newer build wrote) fails at startup. Redis uses
   `RedisCheckpointStore.ConnectAsync(url, new RedisStoreOptions { Prefix = ... })`.
   Every call either store makes retries a transient failure inside the store
@@ -81,7 +84,8 @@ Two new adapters per store per language, plus one bug the demo found:
   for the two Postgres tables and the checkpoint wire JSON for Redis — asserted by
   both languages' tests (`schema/README.md`: "Postgres checkpoint log", "Redis
   layout")
-- **A .NET SQLite bug, fixed** (found by *this* demo). `EfCoreHistoryStore` created its table with
+- **A .NET SQLite bug, fixed** (found by *this* demo). `EfCoreHistoryStore` (now
+  `SqliteHistoryStore`) created its table with
   `EnsureCreated()`, which silently does nothing when the file already has *any*
   table. Opened after `EfCoreCheckpointStore` on the same file, its first query hit
   "no such table" — the Rust stores could share a file, the .NET ones couldn't. It
@@ -90,12 +94,14 @@ Two new adapters per store per language, plus one bug the demo found:
   Postgres/Redis ones need live servers (`STRATA_TEST_POSTGRES_URL` /
   `STRATA_TEST_REDIS_URL`); both CI workflows start service containers for them
 
-Since then (0.4-0.9) the stores have gained, in both runtimes: the query port
+Since then (0.4-1.0) the stores have gained, in both runtimes: the query port
 (`ListThreadsAsync`, `GetLogAsync`) with a head table or index, retries inside
-every call, `OpenAsync` / `MigrateAsync` and a `strata_schema_version` table,
+every call, `OpenAsync` / `ConnectAsync` / `MigrateAsync` and a `strata_schema_version` table,
 retention (`PurgeAsync`, and an opt-in Redis TTL for finished threads), thread
 leases, group commit (Postgres, SQLite), delta checkpoints and value offload.
-None of it changed the interfaces this demo's scenario uses.
+None of it changed the interfaces this demo's scenario uses. In 1.0 the .NET
+SQLite stores are opened by path and the Postgres stores connect
+(their `OpenAsync` is obsolete), which changed only `Backend.OpenAsync` here.
 
 ## What it does *not* cover
 
@@ -111,10 +117,9 @@ None of it changed the interfaces this demo's scenario uses.
 - **TLS through a `redis://` URL.** A Postgres URL honours `sslmode`; for Redis
   pass a StackExchange.Redis configuration string or your own `IDatabase`. No
   Redis Cluster or Sentinel
-- **SQLite history isn't cross-runtime**: the EF Core store writes a
-  `"HistoryRecords"` table with the role as `"User"`, Rust a `history_records`
-  table with `"user"`. The Postgres and Redis history stores are shared. Demo 09
-  is the SQLite hand-off, for checkpoints only
+- **A SQLite hand-off.** Since 1.0 both runtimes' SQLite history stores write
+  the same `history_records` table, but the freeze/resume modes here take only
+  `postgres` or `redis`. Demo 09 is the SQLite hand-off, for checkpoints only
 - **Not a benchmark.** Nothing here measures latency or throughput; the byte
   counts are what the stores report, not a measurement of the backend
 - **Needs Docker** (or your own Postgres and Redis) — this is the first demo that
@@ -155,12 +160,12 @@ cargo run -p pluggable-storage -- freeze redis
 # from strata-demos-dotnet
 dotnet run --project demos/12-pluggable-storage/12-pluggable-storage.csproj -- resume redis
 
-# .NET freezes, .NET resumes (verified with Strata 0.9)
+# .NET freezes, .NET resumes (verified with Strata 1.0)
 dotnet run --project demos/12-pluggable-storage/12-pluggable-storage.csproj -- freeze postgres
 dotnet run --project demos/12-pluggable-storage/12-pluggable-storage.csproj -- resume postgres
 ```
 
-The `strata` CLI (the binary from the [`v0.9.0` release](https://github.com/datalium/strata/releases/tag/v0.9.0))
+The `strata` CLI (the binary from the [`v1.0.0` release](https://github.com/datalium/strata/releases/tag/v1.0.0))
 reads the same thread from either server:
 
 ```bash

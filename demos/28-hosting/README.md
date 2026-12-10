@@ -92,7 +92,7 @@ Takes a second or two. Expected output:
 
 ```
 === Scenario 1: the host starts, wired from configuration ===
-  Checkpoint store: EfCoreCheckpointStore on a temp file (Strata:Sqlite:Path, in-memory configuration)
+  Checkpoint store: SqliteCheckpointStore on a temp file (Strata:Sqlite:Path, in-memory configuration)
   Wake driver: every 00:00:05, batches of 10 (Strata:Wake, appsettings.json)
   Run lease: owner 'reminders-1', ttl 00:00:30 (Strata:Runs:Lease, appsettings.json)
   Health strata-checkpoints: Healthy

@@ -19,7 +19,7 @@
 //      delay, capped at the policy's 2 s max. Retries run out, and the fallback reads why from
 //      NodeContext.LastFailure.
 //   3. Card declined  -- a fatal error skips every retry and every wait. With no fallback, the engine
-//      persists a Failed checkpoint to a real SQLite file (EfCoreCheckpointStore).
+//      persists a Failed checkpoint to a real SQLite file (SqliteCheckpointStore).
 //   4. A second, independent store instance reads that checkpoint back.
 //   5. The customer updates their card, and the Failed checkpoint is resumed with the new card as an
 //      override: ChargePayment runs again, ValidateOrder doesn't.
@@ -34,8 +34,7 @@
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Observability;
-using Datalium.Strata.Storage.Memory;
-using Microsoft.EntityFrameworkCore;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 
 const string Fallback = "QueueForManualReview";
@@ -55,7 +54,7 @@ var backoff = RecoveryPolicy.Retry(3).WithBackoff(
 
 // --- Scenarios 1-3, all against store instance #1. ---
 
-using (var store = OpenFileBackedStore(dbPath))
+using (var store = await SqliteCheckpointStore.OpenAsync(dbPath))
 {
     // --- Scenario 1: a transient blip, recovered by retries that back off. ---
 
@@ -121,7 +120,7 @@ using (var store = OpenFileBackedStore(dbPath))
 
 Console.WriteLine();
 Console.WriteLine("=== Step 4: reading the Failed checkpoint back (store instance #2) ===");
-using var store2 = OpenFileBackedStore(dbPath);
+using var store2 = await SqliteCheckpointStore.OpenAsync(dbPath);
 var checkpoint = await store2.LoadAsync("order-1003")
     ?? throw new InvalidOperationException("a Failed checkpoint must have been persisted");
 
@@ -129,7 +128,7 @@ Console.WriteLine($"  status:         {checkpoint.Status}");
 Console.WriteLine($"  failed node:    {checkpoint.SuspendedNode}");
 Console.WriteLine($"  resume from:    {checkpoint.NextNode}");
 Console.WriteLine($"  frozen state:   {checkpoint.FrozenState?.ToJsonString()}");
-foreach (var (key, value) in (checkpoint.Metadata ?? []).OrderBy(pair => pair.Key, StringComparer.Ordinal))
+foreach (var (key, value) in (checkpoint.Metadata ?? new Dictionary<string, string>()).OrderBy(pair => pair.Key, StringComparer.Ordinal))
 {
     Console.WriteLine($"  metadata.{key}: {value}");
 }
@@ -281,14 +280,6 @@ static void Check(bool condition, string message)
     {
         throw new InvalidOperationException(message);
     }
-}
-
-static EfCoreCheckpointStore OpenFileBackedStore(string dbPath)
-{
-    var options = new DbContextOptionsBuilder<CheckpointDbContext>()
-        .UseSqlite($"Data Source={dbPath}")
-        .Options;
-    return new EfCoreCheckpointStore(new CheckpointDbContext(options));
 }
 
 sealed record OrderState(

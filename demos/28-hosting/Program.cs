@@ -30,7 +30,7 @@ using System.Collections.Concurrent;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Hosting;
 using Datalium.Strata.Interruption;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage.Sqlite;
 using Datalium.Strata.Validation;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
@@ -60,7 +60,7 @@ try
     Console.WriteLine($"  Checkpoint store: {store.GetType().Name} on a temp file (Strata:Sqlite:Path, in-memory configuration)");
     Console.WriteLine($"  Wake driver: every {wake.Interval}, batches of {wake.BatchSize} (Strata:Wake, appsettings.json)");
     Console.WriteLine($"  Run lease: owner '{lease?.Owner}', ttl {lease?.Ttl} (Strata:Runs:Lease, appsettings.json)");
-    Check(store is EfCoreCheckpointStore && File.Exists(dbPath), "expected the SQLite store, with its file created at start-up");
+    Check(store is SqliteCheckpointStore && File.Exists(dbPath), "expected the SQLite store, with its file created at start-up");
     Check(wake.Interval == TimeSpan.FromSeconds(5) && wake.BatchSize == 10, "expected the wake settings from appsettings.json");
     Check(lease is { Owner: "reminders-1" } && lease.Ttl == TimeSpan.FromSeconds(30), "expected the lease from appsettings.json");
 

@@ -116,4 +116,4 @@ return's head is its resume stamp, `resumed`. The database is
 
 - `Program.cs` — the whole demo, top-level statements in a single file
 - `22-graph-identity.csproj` — references `Datalium.Strata` and
-  `Datalium.Strata.Storage` (for `EfCoreCheckpointStore`) from NuGet
+  `Datalium.Strata.Storage` (for `SqliteCheckpointStore`) from NuGet

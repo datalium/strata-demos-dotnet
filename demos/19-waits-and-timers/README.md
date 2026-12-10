@@ -6,7 +6,7 @@ Event waits, durable timers and ending a thread
 spends most of its life waiting: for the payment provider, for a fraud
 reviewer, for the carrier. While it waits, no process holds it. Each order is
 a few rows in a SQLite file, and every step of the demo opens a fresh
-`EfCoreCheckpointStore` on that file, the way a webhook handler, a cron job
+`SqliteCheckpointStore` on that file, the way a webhook handler, a cron job
 and a support tool would, each in its own process.
 
 ```
@@ -159,5 +159,5 @@ run.
 
 - `Program.cs` — the whole demo, top-level statements in a single file
 - `19-waits-and-timers.csproj` — references `Datalium.Strata` and
-  `Datalium.Strata.Storage` (for `EfCoreCheckpointStore`) from NuGet, and
+  `Datalium.Strata.Storage` (for `SqliteCheckpointStore`) from NuGet, and
   `Microsoft.Extensions.TimeProvider.Testing` for `FakeTimeProvider`

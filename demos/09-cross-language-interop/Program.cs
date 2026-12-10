@@ -24,8 +24,7 @@
 using System.Text.Json.Serialization;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
-using Datalium.Strata.Storage.Memory;
-using Microsoft.EntityFrameworkCore;
+using Datalium.Strata.Storage.Sqlite;
 
 const string runtime = "dotnet";
 const string threadId = "wire-transfer-xlang";
@@ -75,7 +74,7 @@ async Task<int> FreezeAsync()
         FrozenBy: null,
         ExecutedBy: null);
 
-    using var store = OpenFileBackedStore(dbPath);
+    using var store = await SqliteCheckpointStore.OpenAsync(dbPath);
     var result = await graph.RunAsync(threadId, initial, store);
     if (result is not GraphExecutionResult<WireTransferState>.Interrupted interrupted)
     {
@@ -104,12 +103,9 @@ async Task<int> ResumeAsync()
 
     // The override is keyed by the *JSON* name (approved_by), not the C# property name: it is merged
     // into the frozen state's JSON before that is rehydrated into WireTransferState.
-    var signal = new HumanSignal(
-        IsApproved: true,
-        ReviewerToken: "token-xyz",
-        FieldOverrides: new Dictionary<string, string> { ["approved_by"] = "compliance_officer_07" });
+    var signal = HumanSignal.Approve("token-xyz").WithOverride("approved_by", "compliance_officer_07");
 
-    using var store = OpenFileBackedStore(dbPath);
+    using var store = await SqliteCheckpointStore.OpenAsync(dbPath);
     var result = await graph.ResumeAsync(threadId, signal, store);
     switch (result)
     {
@@ -128,14 +124,6 @@ async Task<int> ResumeAsync()
             Console.Error.WriteLine($"error: expected Completed, got: {result}");
             return 1;
     }
-}
-
-static EfCoreCheckpointStore OpenFileBackedStore(string dbPath)
-{
-    var options = new DbContextOptionsBuilder<CheckpointDbContext>()
-        .UseSqlite($"Data Source={dbPath}")
-        .Options;
-    return new EfCoreCheckpointStore(new CheckpointDbContext(options));
 }
 
 // Field names are snake_case on the wire, and the Rust twin's struct uses the same names. That

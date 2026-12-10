@@ -30,8 +30,7 @@ using System.Text.Json.Serialization;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
 using Datalium.Strata.Observability;
-using Datalium.Strata.Storage.Memory;
-using Microsoft.EntityFrameworkCore;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 
 const string threadId = "order-1042";
@@ -58,7 +57,7 @@ async Task<int> RunWorkerAsync(string dir)
 {
     var files = new DemoFiles(dir);
     var clock = new FakeTimeProvider(noon);
-    using var store = OpenStore(files.Checkpoints, clock);
+    using var store = await OpenStore(files.Checkpoints, clock);
     var graph = BuildGraph(new Journal(files.Visits, "worker-1", prefix: string.Empty), new PaymentGateway(files.Payments), hangInCharge: true);
 
     // The renewal timer runs on this clock, which never moves here: the lease simply runs out at 12:00:30.
@@ -90,7 +89,7 @@ async Task<int> RunParentAsync(string dir)
     Console.WriteLine();
     Console.WriteLine("=== Step 2: what the dead worker left in checkpoints.sqlite ===");
     var clock = new FakeTimeProvider(noon);
-    using var store = OpenStore(files.Checkpoints, clock);
+    using var store = await OpenStore(files.Checkpoints, clock);
     var crashed = await LogAsync(store);
     PrintLog(crashed);
     Check(
@@ -304,18 +303,14 @@ static CompiledGraph<Order> BuildGraph(Journal journal, PaymentGateway gateway, 
             Checkpointing = CheckpointPolicy.EveryNode,
         });
 
-static EfCoreCheckpointStore OpenStore(string path, TimeProvider clock)
-{
-    var options = new DbContextOptionsBuilder<CheckpointDbContext>().UseSqlite($"Data Source={path}").Options;
+// The store's clock is the one lease expiry is judged by, in every process that opens the file.
+static Task<SqliteCheckpointStore> OpenStore(string path, TimeProvider clock) =>
+    SqliteCheckpointStore.OpenAsync(path, new SqliteStoreOptions { TimeProvider = clock });
 
-    // The store's clock is the one lease expiry is judged by, in every process that opens the file.
-    return new EfCoreCheckpointStore(new CheckpointDbContext(options), timeProvider: clock);
-}
-
-static async Task<List<Checkpoint>> LogAsync(EfCoreCheckpointStore store) =>
+static async Task<List<Checkpoint>> LogAsync(SqliteCheckpointStore store) =>
     [.. (await store.GetLogAsync(threadId)).Entries.Select(e => e.Checkpoint)];
 
-static async Task<List<string>> ThreadsInAsync(EfCoreCheckpointStore store, CheckpointThreadState state) =>
+static async Task<List<string>> ThreadsInAsync(SqliteCheckpointStore store, CheckpointThreadState state) =>
     [.. (await store.ListThreadsAsync(new ThreadQuery { States = new HashSet<CheckpointThreadState> { state } }))
         .Threads.Select(t => t.ThreadId)];
 

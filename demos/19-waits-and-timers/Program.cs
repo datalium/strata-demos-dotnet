@@ -19,9 +19,8 @@
 using System.Globalization;
 using Datalium.Strata.Graph;
 using Datalium.Strata.Interruption;
-using Datalium.Strata.Storage.Memory;
+using Datalium.Strata.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 
 // bin/ is gitignored, so the database can live next to the binary. Deleted first so every run
@@ -49,7 +48,7 @@ var placed = new (string Id, decimal Total)[]
     ("order-1004", 60m),
     ("order-1005", 35m),
 };
-using (var store = Open())
+using (var store = await Open())
 {
     foreach (var (id, total) in placed)
     {
@@ -76,7 +75,7 @@ Check(Rows() == 5, "expected one checkpoint row per order");
 // --- Step 2: the wrong answer to a wait is refused, and writes nothing. ---
 
 Step("Step 2: the wrong answers to a payment wait are refused");
-using (var store = Open())
+using (var store = await Open())
 {
     var before = Rows();
 
@@ -100,7 +99,7 @@ using (var store = Open())
 
 clock.Advance(TimeSpan.FromMinutes(20));
 Step($"Step 3: {Now()}, payments arrive for order-1001, order-1003 and order-1005");
-using (var store = Open())
+using (var store = await Open())
 {
     foreach (var (id, reference) in new[] { ("order-1001", "PAY-5531"), ("order-1003", "PAY-5532"), ("order-1005", "PAY-5533") })
     {
@@ -125,7 +124,7 @@ using (var store = Open())
 
 clock.Advance(TimeSpan.FromMinutes(10));
 Step($"Step 4: {Now()}, the customer cancels order-1004 before paying");
-using (var store = Open())
+using (var store = await Open())
 {
     var ended = Expect<GraphExecutionResult<Order>.Cancelled>(
         await orders.EndAsync("order-1004", ThreadEnd.By("customer"), store, run), "order-1004");
@@ -145,7 +144,7 @@ using (var store = Open())
 
 clock.SetUtcNow(DateTimeOffset.Parse("2026-11-02T12:00:00Z", CultureInfo.InvariantCulture));
 Step($"Step 5: {Now()}, the wake driver runs");
-using (var store = Open())
+using (var store = await Open())
 {
     var due = await DueNow(store);
     Console.WriteLine($"  Due now (ThreadQuery.DueBy): {string.Join(", ", due)}");
@@ -168,7 +167,7 @@ using (var store = Open())
 
 clock.SetUtcNow(DateTimeOffset.Parse("2026-11-02T13:30:00Z", CultureInfo.InvariantCulture));
 Step($"Step 6: {Now()}, the carrier is here: both pickup timers are due");
-using (var store = Open())
+using (var store = await Open())
 {
     var due = await DueNow(store);
     Console.WriteLine($"  Due now: {string.Join(", ", due)}");
@@ -205,7 +204,7 @@ using (var store = Open())
 
 clock.SetUtcNow(DateTimeOffset.Parse("2026-11-03T09:00:00Z", CultureInfo.InvariantCulture));
 Step($"Step 7: {Now()}, order-1002 was never paid");
-using (var store = Open())
+using (var store = await Open())
 {
     var report = await orders.WakeDueAsync(store, wake);
     var expired = Single(report.Woken);
@@ -266,14 +265,11 @@ static CompiledGraph<Order> BuildOrderGraph() =>
 
 // --- Helpers ---
 
-EfCoreCheckpointStore Open() =>
-    new(new CheckpointDbContext(new DbContextOptionsBuilder<CheckpointDbContext>()
-        .UseSqlite($"Data Source={dbPath}")
-        .Options));
+Task<SqliteCheckpointStore> Open() => SqliteCheckpointStore.OpenAsync(dbPath);
 
 string Now() => clock.GetUtcNow().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
-async Task<List<string>> DueNow(EfCoreCheckpointStore store)
+async Task<List<string>> DueNow(SqliteCheckpointStore store)
 {
     var page = await store.ListThreadsAsync(new ThreadQuery { DueBy = clock.GetUtcNow() });
     // The listing is newest first, by wall-clock time; sort for stable output.

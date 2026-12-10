@@ -20,8 +20,10 @@ the only demos that do.
   node, with no streaming code in it. The node's `prompt` builds the
   messages from the state; its `apply` folds the `ChatResponse` into the
   next state (`response.Text`)
-- `CompiledGraph.RunStreaming(...)` returning
-  `(ChannelReader<StreamChunk> Reader, Task<GraphExecutionResult<TState>> Completion)`.
+- `CompiledGraph.RunStreaming(...)` returning a `StreamingRun<TState>`:
+  `Chunks` (a `ChannelReader<StreamChunk>`) and `Completion` (a
+  `Task<GraphExecutionResult<TState>>`), which `var (reader, completion) = ...`
+  deconstructs.
   Because the run streams, the model node's `NodeContext` has a stream, and
   `StrataChat` calls `GetStreamingResponseAsync` instead of
   `GetResponseAsync`. Under `RunAsync` the same node makes one plain
